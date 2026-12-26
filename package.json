@@ -9,12 +9,14 @@
     "build": "tsc --noEmit",
     "test": "jest",
     "synth": "cdk synth --quiet",
-    "cdk": "cdk"
+    "cdk": "cdk",
+    "diagram": "ts-node scripts/diagram/render.ts"
   },
   "jest": {
     "testEnvironment": "node",
     "roots": [
-      "<rootDir>/test/cdk"
+      "<rootDir>/test/cdk",
+      "<rootDir>/test/diagram"
     ],
     "transform": {
       "^.+\\.tsx?$": "ts-jest"

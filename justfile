@@ -10,6 +10,10 @@ check:
 fetch-env profile:
     scripts/fetch-env.sh --profile {{profile}}
 
+# Render the live architecture diagram to out/architecture.svg (RIPE API, no AWS).
+diagram:
+    npx ts-node scripts/diagram/render.ts --out out/architecture.svg
+
 synth:
     npx cdk synth --quiet
 

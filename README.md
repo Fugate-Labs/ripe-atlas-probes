@@ -7,6 +7,14 @@ dashboard: [probes.fugate.dev](https://probes.fugate.dev).
 Everything is AWS CDK (TypeScript) with two small Python Lambdas. It costs
 cents a month per probe at list price: IPv6-only, no NAT, no public IPv4.
 
+## Architecture
+
+![RIPE Atlas probe fleet: live architecture](https://github.com/Fugate-Labs/ripe-atlas-probes/raw/stats/architecture.svg)
+
+Rebuilt every hour by `.github/workflows/diagram.yml` from `config/probes.ts`
+and the public RIPE Atlas API, and published to the `stats` branch
+(`just diagram` renders it locally).
+
 ## Stacks
 
 | Stack | Region | Slug | RIPE probe |
