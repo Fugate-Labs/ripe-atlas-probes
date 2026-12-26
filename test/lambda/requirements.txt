@@ -1,0 +1,3 @@
+# Local test deps (scripts/ci/run.sh). The Lambdas use only the runtime's boto3.
+boto3
+pytest

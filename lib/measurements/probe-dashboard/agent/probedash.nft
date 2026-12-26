@@ -1,0 +1,39 @@
+#!/usr/sbin/nft -f
+# Count traffic per remote peer and protocol for the probe dashboard. Accept-only: never drops.
+# Set elements are (address . protocol) with byte and packet counters, and expire after 2 h idle,
+# so "expires" also tells how long ago a peer was last seen.
+table inet probedash
+delete table inet probedash
+table inet probedash {
+  set out4 { type ipv4_addr . inet_proto; size 16384; flags dynamic,timeout; timeout 2h; counter; }
+  set in4  { type ipv4_addr . inet_proto; size 16384; flags dynamic,timeout; timeout 2h; counter; }
+  set out6 { type ipv6_addr . inet_proto; size 16384; flags dynamic,timeout; timeout 2h; counter; }
+  set in6  { type ipv6_addr . inet_proto; size 16384; flags dynamic,timeout; timeout 2h; counter; }
+
+  set skip4 { type ipv4_addr; flags interval; elements = { 10.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } }
+  set skip6 { type ipv6_addr; flags interval; elements = { ::1/128, fe80::/10, fd00::/8 } }
+
+  counter tcp_out {}
+  counter udp_out {}
+  counter icmp_out {}
+  counter tcp_in {}
+  counter udp_in {}
+  counter icmp_in {}
+
+  chain out {
+    type filter hook output priority 100; policy accept;
+    meta l4proto tcp counter name tcp_out
+    meta l4proto udp counter name udp_out
+    meta l4proto { icmp, ipv6-icmp } counter name icmp_out
+    ip daddr != @skip4 update @out4 { ip daddr . meta l4proto }
+    ip6 daddr != @skip6 update @out6 { ip6 daddr . meta l4proto }
+  }
+  chain in {
+    type filter hook input priority 100; policy accept;
+    meta l4proto tcp counter name tcp_in
+    meta l4proto udp counter name udp_in
+    meta l4proto { icmp, ipv6-icmp } counter name icmp_in
+    ip saddr != @skip4 update @in4 { ip saddr . meta l4proto }
+    ip6 saddr != @skip6 update @in6 { ip6 saddr . meta l4proto }
+  }
+}

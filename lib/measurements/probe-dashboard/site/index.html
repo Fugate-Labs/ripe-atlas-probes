@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>PACKET//AFFAIRS · RIPE Atlas field stations</title>
+<meta name="description" content="A live globe of the networks Fugate Labs' RIPE Atlas probes talk to.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Visual tribute to the SecKC MHN dashboard and arscan's ENCOM Boardroom (credits in the info drawer).
+   All code here is original. */
+:root{
+  --cy:#5ff4ff; --cy-d:rgba(95,244,255,.55); --or:#ff9b2f; --or-d:rgba(255,155,47,.6); --bad:#ff5a5a;
+  --txt:#eaf8ff; --sub:#b4cdd8; --mut:#7f9cab;
+  --glass:rgba(6,16,26,.88); --edge:rgba(130,220,255,.14);
+  --head:"Orbitron",sans-serif; --body:"Inter",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:#010307;color:var(--txt);font:15px/1.45 var(--body);overflow:hidden;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+  background:radial-gradient(60% 50% at 50% 42%,rgba(20,80,110,.28),transparent 70%),
+             radial-gradient(40% 18% at 50% 96%,rgba(40,160,200,.12),transparent 70%)}
+#globe{position:fixed;inset:0;width:100vw;height:100vh;z-index:1;cursor:grab;touch-action:none}
+#globe.drag{cursor:grabbing}
+.ui{position:fixed;z-index:2;transition:opacity .5s ease,transform .5s ease}
+body.cine .ui.side,body.cine .ui.bottom,body.cine .ui.ctl{opacity:0;pointer-events:none;transform:translateY(8px)}
+body.cine .ui.ctl{transform:translate(-50%,8px)}
+body.cine.idle,body.cine.idle #globe{cursor:none}
+
+/* Top bar */
+.top{top:18px;left:24px;right:24px;display:flex;align-items:center;gap:28px;pointer-events:none}
+.brand{font:900 26px/1 var(--head);letter-spacing:.2em;color:#fff;text-shadow:0 0 18px rgba(95,244,255,.35)}
+.brand span{color:var(--or);text-shadow:0 0 18px rgba(255,155,47,.5)}
+.brand small{display:block;font:500 11px/1 var(--body);letter-spacing:.18em;color:var(--mut);margin-top:6px;text-shadow:none}
+.stats{margin-left:auto;display:flex;gap:26px;align-items:center;pointer-events:auto}
+.stat{display:flex;flex-direction:column;align-items:flex-end}
+.stat b{font:500 24px/1.1 var(--mono);color:#fff}
+.stat span{font-size:12px;color:var(--sub)}
+.pill{display:flex;align-items:center;gap:8px;font:600 13px var(--body);letter-spacing:.08em;color:#fff}
+.led{width:9px;height:9px;border-radius:50%;background:var(--cy);box-shadow:0 0 10px var(--cy)}
+.led.down{background:var(--bad);box-shadow:0 0 10px var(--bad)}
+.fresh{font-size:12px;color:var(--sub);text-align:right;line-height:1.3}
+.ib{width:34px;height:34px;border-radius:50%;border:1px solid var(--edge);background:var(--glass);color:var(--sub);font:600 15px var(--body);cursor:pointer;}
+.ib:hover{color:#fff;border-color:var(--cy-d)}
+
+/* Floating glass panels */
+.side{top:96px;bottom:150px;width:320px;display:flex;flex-direction:column;gap:14px;pointer-events:none}
+.side.l{left:24px}.side.r{right:24px}
+.panel{pointer-events:auto;position:relative;background:var(--glass);
+  border-radius:4px;box-shadow:inset 0 0 0 1px var(--edge),0 20px 50px rgba(0,0,0,.45);min-height:0;display:flex;flex-direction:column}
+.panel::before{content:"";position:absolute;left:14px;top:0;width:44px;height:2px;background:linear-gradient(90deg,var(--cy),transparent)}
+.panel::after{content:"";position:absolute;right:-1px;bottom:-1px;width:12px;height:12px;border-right:1px solid var(--cy-d);border-bottom:1px solid var(--cy-d)}
+.ph{display:flex;justify-content:space-between;align-items:baseline;padding:14px 16px 8px}
+.ph h2{margin:0;font:700 12px/1 var(--head);letter-spacing:.16em;color:#fff}
+.ph span{font-size:12px;color:var(--mut)}
+.pb{padding:0 16px 14px;overflow:auto;min-height:0}
+.pb::-webkit-scrollbar{width:6px}.pb::-webkit-scrollbar-thumb{background:rgba(130,220,255,.18);border-radius:3px}
+.grow{flex:1}
+
+.station{padding:10px 0;border-top:1px solid rgba(130,220,255,.08);cursor:pointer}
+.station:first-child{border-top:0;padding-top:0}
+.sname{display:flex;align-items:center;gap:10px}
+.sname b{font:700 16px var(--head);letter-spacing:.08em;color:var(--or)}
+.sname span{color:var(--sub);font-size:14px}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;margin-top:10px}
+.sgrid div span{display:block;font-size:12px;color:var(--mut)}
+.sgrid div b{font:500 18px/1.2 var(--mono);color:#fff}
+.sgrid div b i{font:400 12px var(--mono);color:var(--sub);font-style:normal;margin-left:3px}
+.slink{margin-top:8px;font-size:13px}
+.slink a{color:var(--cy)}
+
+.feed .it,.nets .it{display:block;width:100%;text-align:left;background:none;border:0;color:inherit;font:inherit;padding:7px 8px;margin:0 -8px;border-radius:3px;cursor:pointer;transition:background .2s,opacity .3s}
+.feed .it:hover,.nets .it:hover{background:rgba(95,244,255,.07)}
+.it.sel{background:rgba(255,155,47,.14)!important;box-shadow:inset 2px 0 0 var(--or)}
+.has-sel .it:not(.sel){opacity:.45}
+.feed .it{font-size:13.5px;color:var(--sub);animation:new 1.6s ease}
+.feed .it b{color:var(--txt);font-weight:500}
+.feed .it em{font:500 12px var(--mono);color:var(--or);font-style:normal;margin-right:6px}
+@keyframes new{from{background:rgba(95,244,255,.18)}}
+.nets .nn{color:var(--txt);font-weight:500;font-size:14px;line-height:1.3}
+.nets .nm{display:flex;justify-content:space-between;font:400 12px var(--mono);color:var(--mut);margin-top:3px}
+.nets .bar{height:2px;background:rgba(130,220,255,.1);margin-top:6px;border-radius:1px}
+.nets .bar i{display:block;height:100%;background:var(--cy);box-shadow:0 0 8px var(--cy);border-radius:1px}
+.nets .it.sel .bar i{background:var(--or);box-shadow:0 0 8px var(--or)}
+
+/* Flow details */
+#flow{display:none}
+#flow.on{display:flex}
+#flow::before{background:linear-gradient(90deg,var(--or),transparent)}
+.route{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;margin:2px 0 12px}
+.route .e b{display:block;font:700 15px var(--head);letter-spacing:.06em}
+.route .e span{font-size:12.5px;color:var(--sub)}
+.route .e:first-child b{color:var(--or)}
+.route .e:last-child{text-align:right}
+.route .e:last-child b{color:var(--cy)}
+.route .line{height:1px;background:linear-gradient(90deg,var(--or),var(--cy));position:relative}
+.route .line::after{content:"";position:absolute;right:-1px;top:-4px;border:4px solid transparent;border-left:7px solid var(--cy)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;font-size:13.5px}
+.kv span{color:var(--mut);font-size:12px;letter-spacing:.06em;text-transform:uppercase;padding-top:2px}
+.kv b{font:500 13.5px var(--mono);color:#fff;text-align:right;font-weight:500}
+.kv b.w{font-family:var(--body);text-align:right}
+#fspark{width:100%;height:42px;display:block;margin:12px 0 10px}
+.btns{display:flex;gap:8px}
+.btn{flex:1;background:rgba(95,244,255,.06);border:1px solid rgba(95,244,255,.28);color:var(--txt);font:600 12px var(--body);letter-spacing:.1em;text-transform:uppercase;padding:8px;border-radius:3px;cursor:pointer}
+.btn:hover{background:rgba(95,244,255,.14)}
+.btn.or{border-color:var(--or-d);background:rgba(255,155,47,.1)}
+.x{background:none;border:0;color:var(--sub);font-size:18px;cursor:pointer;line-height:1}
+.prev{font-size:11px;letter-spacing:.14em;color:var(--or);text-transform:uppercase}
+
+details.stats-x summary{list-style:none;cursor:pointer}
+details.stats-x summary::-webkit-details-marker{display:none}
+details.stats-x summary .ph h2::after{content:" +";color:var(--mut)}
+details.stats-x[open] summary .ph h2::after{content:" −"}
+.rows .rw{display:grid;grid-template-columns:1fr auto;font-size:13.5px;padding:5px 0}
+.rows .rw span:last-child{font:400 12.5px var(--mono);color:var(--sub)}
+.rows .bar{grid-column:1/-1;height:2px;background:rgba(130,220,255,.1);margin-top:4px}
+.rows .bar i{display:block;height:100%;background:var(--cy)}
+.rows h3{font:600 11px var(--head);letter-spacing:.14em;color:var(--sub);margin:10px 0 2px}
+
+/* Controls */
+.ctl{bottom:150px;left:50%;transform:translateX(-50%);display:flex;gap:6px}
+.ctl button{height:34px;min-width:34px;padding:0 12px;border-radius:17px;border:1px solid var(--edge);background:var(--glass);
+  color:var(--sub);font:600 12px var(--body);letter-spacing:.08em;cursor:pointer}
+.ctl button:hover{color:#fff;border-color:var(--cy-d)}
+.ctl button.on{color:#000;background:var(--cy);border-color:var(--cy)}
+
+/* Timeline */
+.bottom{left:24px;right:24px;bottom:18px;height:116px}
+.bottom .panel{height:100%}
+.bottom .ph{padding:10px 16px 4px}
+.rng{display:flex;gap:4px;align-items:center}
+.rng button{background:none;border:0;color:var(--mut);font:600 12px var(--mono);padding:3px 8px;border-radius:3px;cursor:pointer}
+.rng button.on{color:#000;background:var(--cy)}
+.rng .live{color:var(--or)}
+#tl{flex:1;width:100%;min-height:0;display:block;cursor:ew-resize}
+.replay{display:none;position:fixed;z-index:2;top:96px;left:50%;transform:translateX(-50%);font:700 13px var(--head);letter-spacing:.18em;color:var(--or);
+  background:rgba(20,10,0,.6);padding:8px 16px;border-radius:20px;box-shadow:inset 0 0 0 1px var(--or-d)}
+.replay.on{display:block}
+
+/* Tooltip and info drawer */
+#tip{position:fixed;z-index:3;pointer-events:none;background:rgba(4,12,20,.94);box-shadow:inset 0 0 0 1px var(--edge);
+  padding:8px 10px;border-radius:3px;font-size:13px;display:none;max-width:280px}
+#tip b{display:block;font-weight:600}
+#tip span{color:var(--sub);font:400 12px var(--mono)}
+.drawer{position:fixed;z-index:4;top:0;right:0;bottom:0;width:380px;max-width:92vw;background:rgba(4,10,18,.97);
+  box-shadow:-1px 0 0 var(--edge);padding:28px 26px;transform:translateX(100%);transition:transform .4s ease;overflow:auto;font-size:14px;color:var(--sub)}
+.drawer.on{transform:none}
+.drawer h2{font:700 14px var(--head);letter-spacing:.16em;color:#fff;margin:0 0 14px}
+.drawer h3{font:600 12px var(--head);letter-spacing:.14em;color:var(--txt);margin:22px 0 8px}
+.drawer a{color:var(--cy)}
+.drawer p{margin:0 0 10px}
+
+@media (max-width:1100px){
+  body{overflow:auto}
+  .side{position:static;width:auto;margin:12px 16px}
+  .side.l,.side.r{display:flex}
+  #globe{position:fixed}
+  .bottom{left:12px;right:12px}
+  .stats .stat:nth-child(n+3){display:none}
+}
+@media (prefers-reduced-motion:reduce){.ui{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="globe" role="img" aria-label="Interactive globe of the networks the probes exchanged traffic with"></canvas>
+
+<div class="ui top">
+  <div class="brand">PACKET<span>//</span>AFFAIRS<small>RIPE ATLAS FIELD STATIONS · FUGATE LABS</small></div>
+  <div class="stats">
+    <div class="pill"><i class="led" id="led"></i><span id="online">–</span></div>
+    <div class="stat"><b id="s-bw">–</b><span>traffic</span></div>
+    <div class="stat"><b id="s-nw">–</b><span>networks · 2 h</span></div>
+    <div class="stat"><b id="s-ms">–</b><span>measurements</span></div>
+    <div class="fresh" id="fresh">loading…</div>
+    <button class="ib" id="info" title="About and credits">i</button>
+  </div>
+</div>
+
+<div class="ui side l">
+  <div class="panel"><div class="ph"><h2>STATIONS</h2><span id="st-n"></span></div><div class="pb" id="stations"></div></div>
+  <div class="panel grow"><div class="ph"><h2>PEER FEED</h2><span>new this visit</span></div><div class="pb feed" id="feed"></div></div>
+</div>
+
+<div class="ui side r">
+  <div class="panel grow"><div class="ph"><h2>TOP NETWORKS</h2><span id="nets-n"></span></div><div class="pb nets" id="nets"></div></div>
+  <div class="panel" id="flow"></div>
+  <details class="panel stats-x"><summary><div class="ph"><h2>STATISTICS</h2><span>protocols · measurements</span></div></summary><div class="pb rows" id="statsx"></div></details>
+</div>
+
+<div class="ui ctl">
+  <button id="zout" title="Zoom out">−</button><button id="reset">RESET</button><button id="zin" title="Zoom in">+</button>
+  <button id="fs" title="Full screen">⛶</button><button id="cine" title="Cinematic mode (C)">CINEMATIC</button>
+</div>
+
+<div class="replay" id="replay"></div>
+
+<div class="ui bottom"><div class="panel">
+  <div class="ph"><h2>TRAFFIC HISTORY</h2>
+    <div class="rng"><span style="font-size:12px;color:var(--mut);margin-right:10px"><span style="color:var(--cy)">━</span> in &nbsp;<span style="color:var(--or)">━</span> out &nbsp;· drag to replay</span>
+      <button id="play" title="Replay">▶</button><button class="live" id="live">LIVE</button><button data-r="3600">1H</button><button data-r="21600">6H</button><button data-r="86400">24H</button></div></div>
+  <canvas id="tl"></canvas>
+</div></div>
+
+<div id="tip"></div>
+
+<aside class="drawer" id="drawer">
+  <button class="x" id="dx" style="float:right">✕</button>
+  <h2>ABOUT</h2>
+  <p>Each station is a <a href="https://atlas.ripe.net/">RIPE Atlas</a> probe. Researchers around the world schedule pings, traceroutes and DNS lookups on it. The globe shows which networks a station exchanged traffic with in the last two hours.</p>
+  <h3>DATA</h3>
+  <p>Station agents report every 10 minutes. Network names and places come from <a href="https://stat.ripe.net/">RIPEstat</a>. Probe status and measurement counts come from the <a href="https://atlas.ripe.net/docs/apis/">RIPE Atlas API</a>. Land shapes are from <a href="https://www.naturalearthdata.com/">Natural Earth</a>.</p>
+  <h3>PRIVACY</h3>
+  <p>No IP addresses are published. Peers are grouped by network and city.</p>
+  <h3>CREDITS</h3>
+  <p>The look is a tribute to the <a href="https://mhn.h-i-r.net/dash/">SecKC MHN Dashboard</a> by ax0n and Wintel (<a href="https://github.com/bwinchester/seckc-mhn-dashboard-api">backend API</a>), and to <a href="https://github.com/arscan/encom-boardroom">arscan's ENCOM Boardroom</a>, itself a tribute to the boardroom scene in <i>TRON: Legacy</i>. This page is not affiliated with any of them.</p>
+  <h3>KEYS</h3>
+  <p>Drag or flick to spin · scroll to zoom · double-click to focus · click an arc for details · C for cinematic mode · Esc to clear.</p>
+  <p style="margin-top:22px"><a href="https://fugate.dev">fugate.dev</a></p>
+</aside>
+
+<script>
+"use strict";
+// stations.json comes from CDK (config/org.ts measurements.ripeAtlas.probes).
+// The agent on each node writes probes/<slug>.json.
+let STATIONS = [];
+const RIPE = "https://atlas.ripe.net/api/v2";
+const POLL_MS = 60000;
+
+/* ---------- helpers ---------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const bits = (b) => { const u = ["bps", "kbps", "Mbps", "Gbps"]; let i = 0; while (b >= 1000 && i < 3) { b /= 1000; i++; } return [b < 10 && i ? b.toFixed(1) : Math.round(b), u[i]]; };
+const bitsS = (b) => bits(b).join(" ");
+const bytes = (b) => { const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0; while (b >= 1024 && i < 4) { b /= 1024; i++; } return (b < 10 && i ? b.toFixed(1) : Math.round(b)) + " " + u[i]; };
+const dur = (s) => { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`; };
+const agoS = (s) => s < 90 ? `${Math.round(s)}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : `${Math.round(s / 3600)}h ago`;
+const hhmm = (t) => new Date(t * 1000).toISOString().slice(11, 16);
+// "AMAZON-02 - Amazon.com, Inc." -> { org: "Amazon.com, Inc.", handle: "AMAZON-02" }
+const split = (n) => { const m = /^([A-Z0-9][A-Z0-9-]*) - (.+)$/.exec(n || ""); return m ? { org: m[2], handle: m[1] } : { org: n || "Unknown network", handle: "" }; };
+const short = (n) => split(n).org.replace(/,? (Inc|LLC|Ltd|B\.V|GmbH|Corporation|Corp|Co)\.?$/i, "").replace(/ \(.+\)$/, "");
+const place = (g) => [g.city, g.country].filter(Boolean).join(", ");
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const ripeCache = {};
+async function ripe(probe) {
+  if (!probe) return null;   // not registered at RIPE yet
+  const c = ripeCache[probe];
+  if (c && Date.now() - c.at < 600000) return c.v;
+  const get = (u) => fetch(RIPE + u).then((r) => r.ok ? r.json() : null).catch(() => null);
+  const types = ["ping", "traceroute", "dns", "http", "sslcert", "ntp"];
+  const [meta, ...counts] = await Promise.all([get(`/probes/${probe}/`),
+    ...types.map((t) => get(`/measurements/?current_probes=${probe}&status=2&type=${t}&page_size=1&fields=id`))]);
+  const v = { meta, types: Object.fromEntries(types.map((t, i) => [t, counts[i]?.count ?? 0])) };
+  v.total = Object.values(v.types).reduce((a, b) => a + b, 0);
+  ripeCache[probe] = { at: Date.now(), v };
+  return v;
+}
+
+/* ---------- state ---------- */
+const S = {
+  data: [],            // [{st, d, r}]
+  flows: [],           // what the globe draws: [{key, name, city, country, lat, lon, bytes, out, in, st, ...}]
+  sel: null,           // {kind: "flow"|"net", key}
+  hover: null,         // flow key
+  range: null,         // timeline seconds
+  replay: null,        // index into the merged history, or null for live
+  playing: null,
+};
+
+/* ================================ GLOBE ================================ */
+const D2R = Math.PI / 180;
+const vec = (lat, lon) => [Math.cos(lat * D2R) * Math.cos(lon * D2R), Math.cos(lat * D2R) * Math.sin(lon * D2R), Math.sin(lat * D2R)];
+const cv = $("globe"), cx = cv.getContext("2d");
+const V = { lon: -83, lat: 28, z: 1, vLon: 0, vLat: 0, tween: null, lastInput: 0, drag: null };
+let W = 0, H = 0, R = 0, OX = 0, OY = 0, DPR = 1;
+let tiles = [], homes = [], arcs = [];
+const dust = Array.from({ length: 140 }, () => ({ x: Math.random(), y: Math.random(), r: Math.random() * 1.2 + 0.2, s: Math.random() * 0.00004 + 0.00001, a: Math.random() * 0.5 + 0.1 }));
+
+function basis() {
+  const a = -V.lon * D2R, b = V.lat * D2R;
+  return { ca: Math.cos(a), sa: Math.sin(a), cb: Math.cos(b), sb: Math.sin(b) };
+}
+let B = basis();
+// World -> view. View x is depth toward the viewer, y right, z up.
+function rot(v) {
+  const x1 = v[0] * B.ca - v[1] * B.sa, y1 = v[0] * B.sa + v[1] * B.ca;
+  return [x1 * B.cb + v[2] * B.sb, y1, -x1 * B.sb + v[2] * B.cb];
+}
+function unrot(v) {
+  const x1 = v[0] * B.cb - v[2] * B.sb, z1 = v[0] * B.sb + v[2] * B.cb;
+  return [x1 * B.ca + v[1] * B.sa, -x1 * B.sa + v[1] * B.ca, z1];
+}
+const P = (v) => [OX + v[1] * R, OY - v[2] * R];
+const shown = (v) => v[0] > 0 || v[1] * v[1] + v[2] * v[2] > 1;
+function screenToLatLon(x, y) {
+  const sy = (x - OX) / R, sz = (OY - y) / R, d = sy * sy + sz * sz;
+  if (d > 1) return null;
+  const w = unrot([Math.sqrt(1 - d), sy, sz]);
+  return [Math.asin(clamp(w[2], -1, 1)) / D2R, Math.atan2(w[1], w[0]) / D2R];
+}
+function slerp(a, b, t, ang) {
+  if (ang < 1e-6) return a;
+  const s = Math.sin(ang), s1 = Math.sin((1 - t) * ang) / s, s2 = Math.sin(t * ang) / s;
+  return [a[0] * s1 + b[0] * s2, a[1] * s1 + b[1] * s2, a[2] * s1 + b[2] * s2];
+}
+// Render quality: canvas pixel ratio drops a step if frames get heavy, and climbs back when they are light.
+const Q = { max: Math.min(2, devicePixelRatio || 1), dpr: Math.min(2, devicePixelRatio || 1), ema: 0, changed: 0 };
+let BLOCK = [];
+function blockers() {   // screen boxes of the panels, so globe labels never hide under them
+  const q = document.body.classList.contains("cine") ? ".ui.top" : ".ui.top, .ui.side, .ui.bottom, .ui.ctl";
+  BLOCK = [...document.querySelectorAll(q)].map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }).filter((b) => b[2] && b[3]);
+}
+function size() {
+  Q.max = Math.min(2, devicePixelRatio || 1); Q.dpr = Math.min(Q.dpr, Q.max);
+  DPR = Q.dpr; W = innerWidth; H = innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); cx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  bgKey = ""; blockers(); tl.draw();
+}
+addEventListener("resize", size);
+setInterval(blockers, 1000);
+
+// A soft glow sprite for particle heads and endpoints.
+function sprite(color) {
+  const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d");
+  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.18, color); r.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = r; g.fillRect(0, 0, 64, 64); return c;
+}
+const GLOW_C = sprite("rgba(95,244,255,.7)"), GLOW_O = sprite("rgba(255,155,47,.8)");
+
+/* ---- input: drag, flick, grab, wheel zoom to cursor, double-click focus, hover, click ---- */
+const touch = () => { V.lastInput = performance.now(); document.body.classList.remove("idle"); };
+cv.addEventListener("pointerdown", (e) => {
+  touch(); V.tween = null; V.vLon = V.vLat = 0;     // grab stops momentum at once
+  V.drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), samples: [] };
+  cv.setPointerCapture(e.pointerId); cv.classList.add("drag");
+});
+cv.addEventListener("pointermove", (e) => {
+  touch();
+  if (!V.drag) { hoverAt(e.clientX, e.clientY); return; }
+  const now = performance.now(), k = 57.3 / R;   // one screen pixel ~ this many degrees at the globe's center
+  const dLon = -(e.clientX - V.drag.x) * k, dLat = (e.clientY - V.drag.y) * k;
+  V.lon += dLon; V.lat = clamp(V.lat + dLat, -80, 80);
+  V.drag.samples.push({ t: now, dLon, dLat }); V.drag.samples = V.drag.samples.filter((s) => now - s.t < 90);
+  V.drag.x = e.clientX; V.drag.y = e.clientY; V.drag.t = now;
+});
+function endDrag(e) {
+  if (!V.drag) return;
+  const now = performance.now(), sm = V.drag.samples.filter((s) => now - s.t < 90);
+  const span = sm.length ? Math.max(16, now - sm[0].t) : 1;
+  if (sm.length && now - V.drag.t < 60) {    // released while moving: keep the spin
+    V.vLon = sm.reduce((a, s) => a + s.dLon, 0) / span * 16.7;
+    V.vLat = sm.reduce((a, s) => a + s.dLat, 0) / span * 16.7;
+  }
+  const moved = Math.hypot(e.clientX - V.drag.sx, e.clientY - V.drag.sy);
+  V.drag = null; cv.classList.remove("drag");
+  if (moved < 5) clickAt(e.clientX, e.clientY);
+}
+cv.addEventListener("pointerup", endDrag);
+cv.addEventListener("pointercancel", endDrag);
+cv.addEventListener("pointerleave", () => { if (!V.drag) setHover(null); });
+cv.addEventListener("wheel", (e) => {
+  e.preventDefault(); touch(); V.tween = null;
+  const z0 = V.z, z1 = clamp(z0 * Math.exp(-e.deltaY * 0.0015), 0.6, 6);
+  const ll = screenToLatLon(e.clientX, e.clientY);
+  if (ll) {   // pull the point under the cursor toward the center as we zoom in, so it stays near the cursor
+    const f = 1 - z0 / z1; V.lon += angDiff(ll[1], V.lon) * f; V.lat = clamp(V.lat + (ll[0] - V.lat) * f, -80, 80);
+  }
+  V.z = z1;
+}, { passive: false });
+cv.addEventListener("dblclick", (e) => { const ll = screenToLatLon(e.clientX, e.clientY); if (ll) focus(ll[0], ll[1], Math.max(V.z * 1.7, 2)); });
+const angDiff = (a, b) => ((a - b + 540) % 360) - 180;
+function focus(lat, lon, z) {
+  V.vLon = V.vLat = 0;
+  V.tween = { t0: performance.now(), d: 1100, from: { lon: V.lon, lat: V.lat, z: V.z }, to: { lon: V.lon + angDiff(lon, V.lon), lat: clamp(lat, -75, 75), z: clamp(z, 0.6, 6) } };
+}
+function nearestArc(x, y) {
+  let best = null, bd = 14;                  // wide invisible hit area around thin arcs
+  for (const a of arcs) {
+    const pts = a.screen || (a.end ? [a.end] : []);
+    for (let i = 0; i < pts.length; i += 1) { const d = Math.hypot(pts[i][0] - x, pts[i][1] - y); if (d < bd) { bd = d; best = a; } }
+  }
+  return best;
+}
+function hoverAt(x, y) { const a = nearestArc(x, y); setHover(a ? a.f.key : null, x, y); }
+function setHover(key, x, y) {
+  const changed = key !== S.hover;
+  S.hover = key; const tip = $("tip");
+  if (key && !changed) { tip.style.left = Math.min(x + 16, W - 300) + "px"; tip.style.top = (y + 14) + "px"; return; }
+  cv.style.cursor = key ? "pointer" : "";
+  if (!key) { tip.style.display = "none"; if (!S.sel) showFlow(null); return; }
+  const f = S.flows.find((f) => f.key === key);
+  tip.innerHTML = `<b>${esc(short(f.name))}</b><span>${esc(place(f) || "unknown place")} · ${bytes(f.bytes)}</span>`;
+  tip.style.display = "block"; tip.style.left = Math.min(x + 16, W - 300) + "px"; tip.style.top = (y + 14) + "px";
+  if (!S.sel) showFlow({ kind: "flow", key }, true);
+}
+function clickAt(x, y) { const a = nearestArc(x, y); if (a) select({ kind: "flow", key: a.f.key }); else if (S.sel) select(null); }
+
+/* ---- drawing ---- */
+const LIGHT = (() => { const l = [0.75, -0.45, 0.5], n = Math.hypot(...l); return l.map((v) => v / n); })();
+const HEX = Array.from({ length: 6 }, (_, i) => [Math.cos(i * Math.PI / 3 + Math.PI / 6), Math.sin(i * Math.PI / 3 + Math.PI / 6)]);
+const TILE_NB = 10, TILE_FILL = Array.from({ length: TILE_NB }, (_, i) => { const k = (i + 0.5) / TILE_NB; return `rgba(${Math.round(60 + 90 * k)},${Math.round(170 + 70 * k)},${Math.round(200 + 55 * k)},${(0.18 + 0.62 * k).toFixed(2)})`; });
+const DUST_FILL = ["rgba(150,220,255,.08)", "rgba(150,220,255,.17)", "rgba(150,220,255,.27)"];
+for (const p of dust) p.b = Math.min(2, Math.floor((p.a - 0.1) / 0.5 * 3));
+
+// Gradients that only change with size and zoom are painted once into offscreen canvases.
+const bgC = document.createElement("canvas"), bgX = bgC.getContext("2d");
+const limbC = document.createElement("canvas"), limbX = limbC.getContext("2d");
+let bgKey = "";
+function statics() {
+  const key = `${W},${H},${DPR},${R.toFixed(1)},${OX},${OY}`;
+  if (key === bgKey) return; bgKey = key;
+  for (const [c, x] of [[bgC, bgX], [limbC, limbX]]) {
+    const w = Math.round(W * DPR), h = Math.round(H * DPR);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h); x.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  const x = bgX;
+  const fy = OY + Math.min(W * 0.36, H * 0.4) * 1.22;   // projector floor: a soft ellipse of light under the globe
+  x.save(); x.translate(OX, fy); x.scale(1, 0.16);
+  let g = x.createRadialGradient(0, 0, 0, 0, 0, R * 1.1);
+  g.addColorStop(0, "rgba(95,244,255,.20)"); g.addColorStop(0.6, "rgba(40,140,190,.06)"); g.addColorStop(1, "rgba(0,0,0,0)");
+  x.fillStyle = g; x.beginPath(); x.arc(0, 0, R * 1.1, 0, 7); x.fill();
+  x.strokeStyle = "rgba(95,244,255,.16)"; x.lineWidth = 6; x.beginPath(); x.arc(0, 0, R * 0.72, 0, 7); x.stroke();
+  x.restore();
+  x.globalCompositeOperation = "lighter";              // atmosphere
+  g = x.createRadialGradient(OX, OY, R * 0.96, OX, OY, R * 1.28);
+  g.addColorStop(0, "rgba(95,244,255,.28)"); g.addColorStop(0.25, "rgba(60,190,240,.10)"); g.addColorStop(1, "rgba(0,0,0,0)");
+  x.fillStyle = g; x.beginPath(); x.arc(OX, OY, R * 1.28, 0, 7); x.fill();
+  x.globalCompositeOperation = "source-over";          // body
+  g = x.createRadialGradient(OX - R * 0.35, OY - R * 0.35, R * 0.1, OX, OY, R);
+  g.addColorStop(0, "#06202c"); g.addColorStop(0.7, "#030e16"); g.addColorStop(1, "#020a10");
+  x.fillStyle = g; x.beginPath(); x.arc(OX, OY, R, 0, 7); x.fill();
+  g = limbX.createRadialGradient(OX, OY, R * 0.75, OX, OY, R);   // limb glow inside the edge
+  g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, "rgba(95,244,255,.16)");
+  limbX.fillStyle = g; limbX.beginPath(); limbX.arc(OX, OY, R, 0, 7); limbX.fill();
+}
+
+function frame(now) {
+  const t0 = performance.now();
+  const dt = Math.min(50, now - (frame.t || now)); frame.t = now;
+  // physics: tweens, momentum with slow decay, idle spin
+  if (V.tween) {
+    const k = clamp((now - V.tween.t0) / V.tween.d, 0, 1), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    for (const p of ["lon", "lat", "z"]) V[p] = V.tween.from[p] + (V.tween.to[p] - V.tween.from[p]) * e;
+    if (k >= 1) V.tween = null;
+  } else if (!V.drag) {
+    const fr = Math.pow(0.986, dt / 16.7);
+    V.lon += V.vLon * dt / 16.7; V.lat = clamp(V.lat + V.vLat * dt / 16.7, -80, 80);
+    V.vLon *= fr; V.vLat *= Math.pow(0.95, dt / 16.7);
+    const idle = now - V.lastInput > 6000;
+    if (idle && !S.sel && !reduced && Math.abs(V.vLon) < 0.02) V.lon -= 0.012 * dt / 16.7;
+    if (now - V.lastInput > 3500 && document.body.classList.contains("cine")) document.body.classList.add("idle");
+  }
+  B = basis();
+  R = Math.min(W * 0.36, H * 0.4) * V.z; OX = W / 2; OY = H * 0.47;
+  statics();
+
+  cx.globalCompositeOperation = "source-over"; cx.clearRect(0, 0, W, H);
+
+  // dust, three brightness buckets
+  const dp = [new Path2D(), new Path2D(), new Path2D()];
+  for (const p of dust) { p.y -= p.s * dt; if (p.y < 0) p.y = 1; dp[p.b].rect(p.x * W, p.y * H, p.r, p.r); }
+  for (let i = 0; i < 3; i++) { cx.fillStyle = DUST_FILL[i]; cx.fill(dp[i]); }
+
+  orbit(now, false);
+  cx.drawImage(bgC, 0, 0, W, H);
+
+  // hex tiles, batched into brightness buckets
+  const buckets = Array.from({ length: TILE_NB }, () => new Path2D());
+  const s = 0.0093 * R;
+  for (const t of tiles) {
+    const c = rot(t.v); if (c[0] <= 0.03) continue;
+    const e = rot(t.e), n = rot(t.n), px = OX + c[1] * R, py = OY - c[2] * R;
+    const lit = 0.25 + 0.55 * c[0] + 0.35 * Math.max(0, c[0] * LIGHT[0] + c[1] * LIGHT[1] + c[2] * LIGHT[2]);
+    const path = buckets[Math.min(TILE_NB - 1, Math.floor(clamp(lit, 0, 0.999) * TILE_NB))];
+    const e1 = e[1] * s, e2 = e[2] * s, n1 = n[1] * s, n2 = n[2] * s;
+    path.moveTo(px + HEX[0][0] * e1 + HEX[0][1] * n1, py - (HEX[0][0] * e2 + HEX[0][1] * n2));
+    for (let i = 1; i < 6; i++) path.lineTo(px + HEX[i][0] * e1 + HEX[i][1] * n1, py - (HEX[i][0] * e2 + HEX[i][1] * n2));
+    path.closePath();
+  }
+  for (let i = 0; i < TILE_NB; i++) { cx.fillStyle = TILE_FILL[i]; cx.fill(buckets[i]); }
+
+  cx.globalCompositeOperation = "lighter";
+  cx.drawImage(limbC, 0, 0, W, H);
+  drawArcs(now);
+  cx.globalCompositeOperation = "source-over";
+  orbit(now, true);
+  drawStations(now);
+  drawLabels();
+  tune(now, performance.now() - t0);
+  requestAnimationFrame(frame);
+}
+
+// Drop the canvas pixel ratio a step when frames take too long to build, raise it back when there is room.
+function tune(now, work) {
+  Q.ema = Q.ema * 0.94 + work * 0.06;
+  const floor = Math.min(Q.max, 1.25);
+  if (Q.ema > 5.5 && Q.dpr > floor + 0.01 && now - Q.changed > 1500) { Q.dpr = Math.max(floor, Q.dpr - 0.25); Q.changed = now; size(); }
+  else if (Q.ema < 2.2 && Q.dpr < Q.max - 0.01 && now - Q.changed > 8000) { Q.dpr = Math.min(Q.max, Q.dpr + 0.25); Q.changed = now; size(); }
+}
+
+const ORBIT_N = 120, ORBIT = Array.from({ length: ORBIT_N + 1 }, (_, i) => { const a = i / ORBIT_N * 2 * Math.PI, r = 1.38, inc = 0.42; return [r * Math.cos(a), r * Math.sin(a) * Math.cos(inc), r * Math.sin(a) * Math.sin(inc)]; });
+function orbit(now, front) {
+  const r = 1.38, inc = 0.42;
+  cx.strokeStyle = "rgba(130,220,255,.22)"; cx.lineWidth = 1; cx.beginPath(); let on = false;
+  for (const w of ORBIT) { const v = rot(w); const vis = front ? v[0] > -0.2 : v[0] <= -0.2; if (vis) { const q = P(v); on ? cx.lineTo(q[0], q[1]) : cx.moveTo(q[0], q[1]); on = true; } else on = false; }
+  cx.stroke();
+  const a = (now / 14000 % 1) * 2 * Math.PI, v = rot([r * Math.cos(a), r * Math.sin(a) * Math.cos(inc), r * Math.sin(a) * Math.sin(inc)]);
+  if ((v[0] > -0.2) === front) { const q = P(v); cx.globalCompositeOperation = "lighter"; cx.drawImage(GLOW_C, q[0] - 14, q[1] - 14, 28, 28); cx.globalCompositeOperation = "source-over";
+    cx.strokeStyle = "rgba(230,250,255,.7)"; cx.strokeRect(q[0] - 5, q[1] - 5, 10, 10); }
+}
+
+function isSel(f) { return S.sel && (S.sel.kind === "flow" ? f.key === S.sel.key : f.name === S.sel.key); }
+// Only the busiest routes get a full arc; the rest show as small endpoint dots.
+const ARC_N = 40, MAX_ARCS = 24, MAX_PARTICLES = 10, TIERS = 4, TAIL = 12;
+const TAIL_A = [0.6, 0.42, 0.25, 0.1];
+function trace(path, pts) { let on = false; for (const q of pts) { if (q) { on ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1]); on = true; } else on = false; } }
+function along(pts, u) {
+  const x = u * ARC_N, i = Math.min(ARC_N - 1, Math.floor(x)), p = pts[i], q = pts[i + 1];
+  if (!p || !q) return null; const f = x - i; return [p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f];
+}
+function drawArcs(now) {
+  const any = !!S.sel, hov = S.hover, k = any ? 0.2 : 1;
+  const tier = Array.from({ length: TIERS }, () => new Path2D()), minor = new Path2D(), hot = [], runners = [];
+  for (const a of arcs) {
+    const f = a.f, sel = isSel(f), hv = f.key === hov;
+    const e = rot(a.v); a.end = e[0] > 0 ? P(e) : null; a.screen = null;
+    if (!a.major && !sel && !hv) { if (a.end) { minor.moveTo(a.end[0] + 1.8, a.end[1]); minor.arc(a.end[0], a.end[1], 1.8, 0, 7); } continue; }
+    const vis = [];
+    for (let i = 0; i <= ARC_N; i++) { const v = rot(a.wp[i]); a.pts[i] = shown(v) ? P(v) : null; if (a.pts[i]) vis.push(a.pts[i]); }
+    a.screen = vis;
+    if (sel || hv) { hot.push(a); continue; }
+    trace(tier[Math.min(TIERS - 1, Math.floor(a.w * TIERS))], a.pts);
+    if (!any) { if (a.rank < MAX_PARTICLES) runners.push(a); if (a.end) { const sz = 12 + 14 * a.w; cx.drawImage(GLOW_C, a.end[0] - sz / 2, a.end[1] - sz / 2, sz, sz); } }
+  }
+  cx.fillStyle = `rgba(95,244,255,${0.4 * k})`; cx.fill(minor);
+  for (let t = 0; t < TIERS; t++) {
+    const w = 0.6 + 2.2 * ((t + 0.5) / TIERS);
+    cx.strokeStyle = `rgba(95,244,255,${0.06 * k})`; cx.lineWidth = w * 3 + 2; cx.stroke(tier[t]);
+    cx.strokeStyle = `rgba(95,244,255,${0.55 * k})`; cx.lineWidth = Math.max(1, w * 0.9); cx.stroke(tier[t]);
+  }
+  for (const a of hot) {
+    const w = 0.6 + 2.2 * a.w, m = isSel(a.f) ? 1.6 : 1, p = new Path2D(); trace(p, a.pts);
+    for (const [lw, al] of [[w * 3 + 2, 0.1], [w * 1.5 + 1, 0.2], [Math.max(1, w * 0.9), 0.95]]) { cx.strokeStyle = `rgba(255,155,47,${al})`; cx.lineWidth = lw * m; cx.stroke(p); }
+    if (a.end) { const sz = 26 + 14 * a.w; cx.drawImage(GLOW_O, a.end[0] - sz / 2, a.end[1] - sz / 2, sz, sz); }
+  }
+  particles(now, runners, [95, 244, 255], GLOW_C);
+  particles(now, hot, [255, 155, 47], GLOW_O);
+}
+// Moving dots with fading tails; tails are batched by fade level so each level is one stroke.
+function particles(now, list, col, glow) {
+  if (!list.length) return;
+  const tails = TAIL_A.map(() => new Path2D());
+  for (const a of list) {
+    const n = 1 + Math.round(a.w * 2), speed = 3200 - 1400 * a.w;
+    for (let j = 0; j < n; j++) {
+      const u0 = ((now / speed) + a.phase + j / n) % 1; let prev = null;
+      for (let i = 0; i <= TAIL; i++) {
+        const u = u0 - i * 0.011; if (u < 0) break;
+        const q = along(a.pts, u); if (!q) { prev = null; continue; }
+        if (i === 0) { const sz = 10 + 10 * a.w; cx.drawImage(glow, q[0] - sz / 2, q[1] - sz / 2, sz, sz); }
+        if (prev) { const t = tails[Math.min(3, Math.floor((i - 1) / 3))]; t.moveTo(prev[0], prev[1]); t.lineTo(q[0], q[1]); }
+        prev = q;
+      }
+    }
+  }
+  cx.lineWidth = 2;
+  for (let i = 0; i < tails.length; i++) { cx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${TAIL_A[i]})`; cx.stroke(tails[i]); }
+}
+
+function drawStations(now) {
+  const k = (now % 2200) / 2200, ring = `rgba(255,155,47,${(0.9 * (1 - k)).toFixed(2)})`;
+  for (const h of homes) {
+    const c = rot(h.v); if (c[0] <= 0) { h.q = null; continue; }
+    const q = P(c); h.q = q;
+    cx.globalCompositeOperation = "lighter";
+    cx.drawImage(GLOW_O, q[0] - 22, q[1] - 22, 44, 44);
+    cx.globalCompositeOperation = "source-over";
+    cx.strokeStyle = ring; cx.lineWidth = 1.5; cx.beginPath(); cx.arc(q[0], q[1], 6 + 26 * k, 0, 7); cx.stroke();
+    cx.fillStyle = "#ffb15a"; cx.beginPath(); cx.arc(q[0], q[1], 3.5, 0, 7); cx.fill();
+  }
+}
+
+// Labels: stations first (code only until you zoom in), then a few networks by size. No overlaps, never under a panel.
+const F_T = "600 13px Inter", F_S = "400 11.5px 'JetBrains Mono'", MW = new Map();
+document.fonts?.addEventListener?.("loadingdone", () => MW.clear());
+function mw(font, s) { const key = font + "|" + s; let v = MW.get(key); if (v == null) { cx.font = font; v = cx.measureText(s).width; MW.set(key, v); } return v; }
+function drawLabels() {
+  const boxes = [];
+  const hit = (b, o, m) => b[0] < o[0] + o[2] + m && b[0] + b[2] + m > o[0] && b[1] < o[1] + o[3] + m && b[1] + b[3] + m > o[1];
+  const fits = (b) => b[0] > 4 && b[1] > 4 && b[0] + b[2] < W - 4 && b[1] + b[3] < H - 4 && !BLOCK.some((o) => hit(b, o, 6)) && !boxes.some((o) => hit(b, o, 4));
+  const put = (q, title, subt, color, force) => {
+    const w = Math.max(mw(F_T, title), subt ? mw(F_S, subt) : 0) + 16, h = subt ? 36 : 22;
+    const slots = [[14, -h - 8], [-w - 14, -h - 8], [14, 10], [-w - 14, 10], [18, -h / 2], [-w - 18, -h / 2], [-w / 2, -h - 22], [-w / 2, 22],
+      [34, -h - 34], [-w - 34, -h - 34], [34, 34], [-w - 34, 34], [-w / 2, -h - 48], [-w / 2, 48]];
+    let b = null;
+    for (const [dx, dy] of slots) { const c = [q[0] + dx, q[1] + dy, w, h]; if (fits(c)) { b = c; break; } }
+    if (!b) { if (!force) return false; b = [q[0] + slots[0][0], q[1] + slots[0][1], w, h]; }
+    boxes.push(b);
+    const ax = clamp(q[0], b[0], b[0] + w), ay = clamp(q[1], b[1], b[1] + h);
+    cx.strokeStyle = color; cx.globalAlpha = 0.6; cx.lineWidth = 1; cx.beginPath(); cx.moveTo(q[0], q[1]); cx.lineTo(ax, ay); cx.stroke(); cx.globalAlpha = 1;
+    cx.fillStyle = "rgba(3,10,18,.82)"; cx.fillRect(b[0], b[1], w, h);
+    cx.fillStyle = color; cx.fillRect(b[0], b[1], 2, h);
+    cx.fillStyle = "#eaf8ff"; cx.font = F_T; cx.fillText(title, b[0] + 9, b[1] + 15);
+    if (subt) { cx.fillStyle = "#b4cdd8"; cx.font = F_S; cx.fillText(subt, b[0] + 9, b[1] + 30); }
+    return true;
+  };
+  const near = V.z >= 1.6;
+  for (const h of homes) if (h.q) put(h.q, h.code, near ? h.label : "", "#ff9b2f", true);
+  const budget = Math.round(3 + 7 * Math.max(0, V.z - 1) * 1.4);
+  const seenNames = new Set(); let used = 0;
+  const order = arcs.filter((a) => a.end && (a.major || isSel(a.f) || a.f.key === S.hover)).sort((a, b) => (isSel(b.f) || b.f.key === S.hover) - (isSel(a.f) || a.f.key === S.hover) || b.f.bytes - a.f.bytes);
+  for (const a of order) {
+    const f = a.f, pri = isSel(f) || f.key === S.hover;
+    if (!pri && (used >= budget || (S.sel && !isSel(f)))) continue;
+    const id = f.name + (V.z > 2 ? f.city : "");
+    if (seenNames.has(id) && !pri) continue;
+    if (put(a.end, short(f.name), near || pri ? `${place(f) || "—"} · ${bytes(f.bytes)}` : "", pri ? "#ff9b2f" : "#5ff4ff", pri)) { seenNames.add(id); used++; }
+  }
+}
+
+/* ================================ TIMELINE ================================ */
+const tl = {
+  el: $("tl"), series: [], x0: 0, x1: 1, L: 58,
+  draw() {
+    const c = this.el, x = c.getContext("2d"), w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
+    c.width = w * DPR; c.height = h * DPR; x.setTransform(DPR, 0, 0, DPR, 0, 0); x.clearRect(0, 0, w, h);
+    const s = this.series, now = Math.floor(Date.now() / 1000);
+    const span = S.range || 86400, t0 = now - span, t1 = now; this.x0 = t0; this.x1 = t1;
+    const vis = s.filter((p) => p[0] >= t0);
+    x.font = "400 11.5px 'JetBrains Mono'"; x.fillStyle = "#7f9cab";
+    if (vis.length < 1) { x.fillText("collecting samples… first bars appear after two reports", this.L, h / 2); return; }
+    const max = Math.max(1, ...vis.map((p) => Math.max(p[1], p[2])));
+    const X = (t) => this.L + (w - this.L - 8) * (t - t0) / span, Y = (v) => h - 18 - (h - 26) * v / max;
+    this.X = X;
+    const step = span <= 3600 ? 600 : span <= 21600 ? 3600 : 10800;
+    x.strokeStyle = "rgba(130,220,255,.08)"; x.lineWidth = 1;
+    for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) { const tx = X(t); x.beginPath(); x.moveTo(tx, 4); x.lineTo(tx, h - 18); x.stroke(); x.fillText(hhmm(t), tx - 16, h - 3); }
+    x.fillText(bitsS(max), 0, 12); x.fillText("0", 0, h - 18);
+    const bw = Math.max(2, (w - this.L) / (span / 600) * 0.34);
+    x.globalCompositeOperation = "lighter";
+    for (const p of vis) {
+      x.fillStyle = "rgba(95,244,255,.85)"; x.fillRect(X(p[0]) - bw - 0.5, Y(p[1]), bw, h - 18 - Y(p[1]));
+      x.fillStyle = "rgba(255,155,47,.85)"; x.fillRect(X(p[0]) + 0.5, Y(p[2]), bw, h - 18 - Y(p[2]));
+    }
+    x.globalCompositeOperation = "source-over";
+    if (S.replay != null && s[S.replay]) {
+      const tx = X(s[S.replay][0]); x.strokeStyle = "#ff9b2f"; x.lineWidth = 2; x.beginPath(); x.moveTo(tx, 0); x.lineTo(tx, h - 18); x.stroke();
+      x.fillStyle = "#ff9b2f"; x.fillRect(tx - 5, 0, 10, 4);
+    }
+  },
+  indexAt(px) {
+    const s = this.series; if (!s.length || !this.X) return null;
+    let best = null, bd = 1e9; for (let i = 0; i < s.length; i++) { if (s[i][0] < this.x0) continue; const d = Math.abs(this.X(s[i][0]) - px); if (d < bd) { bd = d; best = i; } }
+    return best;
+  },
+};
+let tlDrag = false;
+tl.el.addEventListener("pointerdown", (e) => { tlDrag = true; tl.el.setPointerCapture(e.pointerId); scrub(e); });
+tl.el.addEventListener("pointermove", (e) => { if (tlDrag) scrub(e); });
+tl.el.addEventListener("pointerup", () => { tlDrag = false; });
+function scrub(e) { const r = tl.el.getBoundingClientRect(), i = tl.indexAt(e.clientX - r.left); if (i != null) setReplay(i); }
+function setReplay(i) {
+  S.replay = i; const s = tl.series[i];
+  $("replay").classList.toggle("on", i != null);
+  if (i != null) $("replay").textContent = `REPLAY · ${hhmm(s[0])} UTC · ${s[3] ? Object.keys(s[3]).length : 0} NETWORKS`;
+  buildFlows(); tl.draw();
+}
+$("live").onclick = () => { stopPlay(); setReplay(null); };
+$("play").onclick = () => {
+  if (S.playing) { stopPlay(); return; }
+  if (!tl.series.length) return;   // nothing recorded yet
+  const first = tl.series.findIndex((p) => p[0] >= tl.x0);
+  let i = S.replay == null || S.replay >= tl.series.length - 1 ? Math.max(0, first) : S.replay;
+  $("play").textContent = "❚❚"; setReplay(i);
+  S.playing = setInterval(() => { const n = S.replay == null ? tl.series.length : S.replay + 1; if (n >= tl.series.length) { stopPlay(); setReplay(null); return; } setReplay(n); }, 900);
+};
+function stopPlay() { clearInterval(S.playing); S.playing = null; $("play").textContent = "▶"; }
+for (const b of document.querySelectorAll(".rng [data-r]")) b.onclick = () => { S.range = +b.dataset.r; markRange(); tl.draw(); };
+function markRange() { for (const b of document.querySelectorAll(".rng [data-r]")) b.classList.toggle("on", +b.dataset.r === S.range); }
+
+/* ================================ FLOWS, SELECTION, PANELS ================================ */
+function buildFlows() {
+  const flows = [];
+  for (const { st, d } of S.data) {
+    if (!d) continue;
+    if (S.replay == null) {
+      for (const g of d.peers?.groups || []) flows.push({ ...g, st: st.slug, bytes: g.bytes_out + g.bytes_in, out: g.bytes_out, in: g.bytes_in });
+    } else {
+      const t = tl.series[S.replay][0], act = {};
+      for (const p of d.history || []) if (Math.floor(p[0] / 600) * 600 === t) for (const [k, b] of Object.entries(p[3] || {})) act[k] = (act[k] || 0) + b;
+      for (const [k, b] of Object.entries(act)) { const m = d.networks?.[k]; if (m) flows.push({ key: k, ...m, st: st.slug, bytes: b, out: b, in: 0, replay: true }); }
+    }
+  }
+  S.flows = flows;
+  const maxB = Math.max(1, ...flows.map((f) => f.bytes));
+  arcs = [];
+  for (const f of flows) {
+    const home = homes.find((h) => h.slug === f.st); if (!home || f.lat == null) continue;
+    const v = vec(f.lat, f.lon), dot = clamp(home.v[0] * v[0] + home.v[1] * v[1] + home.v[2] * v[2], -1, 1);
+    const ang = Math.acos(dot), lift = 0.03 + 0.16 * ang / Math.PI, wp = [];
+    for (let i = 0; i <= ARC_N; i++) {   // arc points in world space, so a frame only has to rotate them
+      const u = i / ARC_N, g = slerp(home.v, v, u, ang), h = 1 + lift * Math.sin(Math.PI * u); wp.push([g[0] * h, g[1] * h, g[2] * h]);
+    }
+    arcs.push({ f, home: home.v, v, ang, wp, pts: new Array(ARC_N + 1).fill(null), w: Math.sqrt(f.bytes / maxB), phase: (parseInt(f.key, 16) % 1000) / 1000 || Math.random() });
+  }
+  arcs.sort((a, b) => b.f.bytes - a.f.bytes).forEach((a, i) => { a.rank = i; a.major = i < MAX_ARCS; });
+  if (S.sel && !flows.some(isSel)) select(null); else renderPanels();
+}
+
+function select(sel) {
+  S.sel = sel && S.sel && sel.kind === S.sel.kind && sel.key === S.sel.key ? null : sel;
+  setHover(null);
+  if (S.sel) {
+    const hit = arcs.filter((a) => isSel(a.f));
+    if (hit.length) {   // frame the route(s): aim between station and destination, zoom by distance
+      const a = hit.sort((x, y) => y.f.bytes - x.f.bytes)[0], m = slerp(a.home, a.v, 0.5, a.ang);
+      const lat = Math.asin(clamp(m[2], -1, 1)) / D2R, lon = Math.atan2(m[1], m[0]) / D2R;
+      focus(lat, lon, clamp(1.15 / Math.max(0.32, Math.sin(Math.min(a.ang, 2.6) / 2) * 1.25), 1, 3.2));
+    }
+  }
+  showFlow(S.sel); renderPanels();
+}
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { if ($("drawer").classList.contains("on")) $("drawer").classList.remove("on"); else select(null); }
+  if ((e.key === "c" || e.key === "C") && !e.metaKey && !e.ctrlKey) toggleCine();
+});
+
+function flowsFor(sel) { return S.flows.filter((f) => sel.kind === "flow" ? f.key === sel.key : f.name === sel.key); }
+function showFlow(sel, preview) {
+  const el = $("flow");
+  if (!sel) { el.classList.remove("on"); return; }
+  const fs = flowsFor(sel); if (!fs.length) { el.classList.remove("on"); return; }
+  const f = fs.sort((a, b) => b.bytes - a.bytes)[0], sp = split(f.name);
+  const tot = fs.reduce((a, x) => a + x.bytes, 0), out = fs.reduce((a, x) => a + (x.out || 0), 0), inn = fs.reduce((a, x) => a + (x.in || 0), 0);
+  const proto = {}; for (const x of fs) for (const [k, v] of Object.entries(x.proto || {})) proto[k] = (proto[k] || 0) + v;
+  const pr = Object.entries(proto).sort((a, b) => b[1] - a[1]), prT = pr.reduce((a, x) => a + x[1], 0);
+  const last = Math.min(...fs.map((x) => x.last_seen_s ?? 1e9));
+  const station = S.data.find((x) => x.st.slug === f.st);
+  const places = [...new Set(fs.map(place).filter(Boolean))];
+  const reportAge = station?.d ? Date.now() / 1000 - station.d.updated : 0;
+  el.innerHTML = `<div class="ph"><h2>${preview ? '<span class="prev">PREVIEW</span>' : "SELECTED CONNECTION"}</h2>${preview ? "" : '<button class="x" id="fx" title="Close">×</button>'}</div>
+    <div class="pb">
+      <div class="route"><div class="e"><b>${esc(f.st.toUpperCase())}</b><span>${esc(station?.st.label || "")}</span></div><div class="line"></div>
+        <div class="e"><b>${esc(short(f.name).toUpperCase().slice(0, 18))}</b><span>${esc(sel.kind === "net" && places.length > 1 ? `${places.length} places` : place(f) || "—")}</span></div></div>
+      <div class="kv">
+        <span>Network</span><b class="w">${esc(sp.org)}</b>
+        <span>ASN</span><b>${f.asn ? `<a href="https://stat.ripe.net/AS${f.asn}" target="_blank" rel="noopener">AS${f.asn}</a>` : "—"}${sp.handle ? ` · ${esc(sp.handle)}` : ""}</b>
+        <span>${f.replay ? "In window" : "Transferred"}</span><b>${bytes(tot)}</b>
+        ${f.replay ? "" : `<span>Sent / recv</span><b>${bytes(out)} / ${bytes(inn)}</b>`}
+        ${pr.length ? `<span>Protocol</span><b>${pr.slice(0, 2).map(([k, v]) => `${k.toUpperCase()} ${Math.round(100 * v / Math.max(1, prT))}%`).join(" · ")}</b>` : ""}
+        ${f.replay ? "" : `<span>Peers</span><b>${fs.reduce((a, x) => a + (x.peers || 0), 0)}${fs.some((x) => x.v6) ? ` · ${fs.reduce((a, x) => a + (x.v6 || 0), 0)} IPv6` : ""}</b>`}
+        ${isFinite(last) && last < 1e9 ? `<span>Last seen</span><b>${agoS(last + reportAge)}</b>` : ""}
+        ${sel.kind === "net" && places.length > 1 ? `<span>Places</span><b class="w">${esc(places.slice(0, 4).join("; "))}${places.length > 4 ? " …" : ""}</b>` : ""}
+      </div>
+      <canvas id="fspark"></canvas>
+      ${preview ? "" : '<div class="btns"><button class="btn or" id="ffocus">Focus</button><button class="btn" id="fall">All flows</button></div>'}
+    </div>`;
+  el.classList.add("on");
+  spark($("fspark"), fs);
+  if (!preview) {
+    $("fx").onclick = () => select(null);
+    $("fall").onclick = () => { select(null); focus(V.lat, V.lon, 1); };
+    $("ffocus").onclick = () => { const s = S.sel; S.sel = null; select(s); };
+  }
+}
+function spark(c, fs) {
+  const keys = new Set(fs.map((f) => f.key)), pts = [];
+  for (const p of tl.series) { let b = 0; for (const [k, v] of Object.entries(p[3] || {})) if (keys.has(k)) b += v; pts.push(b); }
+  const x = c.getContext("2d"), w = c.clientWidth, h = c.clientHeight; c.width = w * DPR; c.height = h * DPR; x.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (pts.length < 2 || !pts.some((v) => v)) { x.fillStyle = "#7f9cab"; x.font = "400 11.5px 'JetBrains Mono'"; x.fillText("history builds every 10 min", 0, h / 2 + 4); return; }
+  const max = Math.max(...pts), bw = w / pts.length;
+  x.globalCompositeOperation = "lighter";
+  pts.forEach((v, i) => { const bh = Math.max(1, (h - 4) * v / max); x.fillStyle = v ? "rgba(255,155,47,.85)" : "rgba(130,220,255,.12)"; x.fillRect(i * bw + 0.5, h - bh, Math.max(1, bw - 1), bh); });
+}
+
+function renderPanels() {
+  const selKey = S.sel?.key, selKind = S.sel?.kind;
+  document.body.classList.toggle("has-sel", !!S.sel);
+  // top networks, merged by name
+  const nets = new Map();
+  for (const f of S.flows) { const n = nets.get(f.name) || { name: f.name, asn: f.asn, bytes: 0, places: new Set(), keys: new Set() }; n.bytes += f.bytes; if (place(f)) n.places.add(place(f)); n.keys.add(f.key); nets.set(f.name, n); }
+  const ranked = [...nets.values()].sort((a, b) => b.bytes - a.bytes);
+  const selFlowName = selKind === "flow" ? S.flows.find((f) => f.key === selKey)?.name : selKey;
+  $("nets-n").textContent = `${ranked.length}${S.replay != null ? " in window" : " · last 2 h"}`;
+  $("nets").innerHTML = ranked.slice(0, 40).map((n) => { const sp = split(n.name); return `<button class="it ${n.name === selFlowName ? "sel" : ""}" data-n="${esc(n.name)}">
+      <div class="nn">${esc(sp.org)}</div><div class="nm"><span>${n.asn ? "AS" + n.asn : ""}${n.places.size ? " · " + esc([...n.places][0]) + (n.places.size > 1 ? ` +${n.places.size - 1}` : "") : ""}</span><span>${bytes(n.bytes)}</span></div>
+      <div class="bar"><i style="width:${(100 * n.bytes / Math.max(1, ranked[0].bytes)).toFixed(1)}%"></i></div></button>`; }).join("") || '<div style="color:var(--mut)">No networks in this window.</div>';
+  for (const b of $("nets").querySelectorAll(".it")) b.onclick = () => select({ kind: "net", key: b.dataset.n });
+  for (const b of $("feed").querySelectorAll(".it")) b.classList.toggle("sel", selKind === "flow" ? b.dataset.k === selKey : b.dataset.n === selFlowName);
+  $("s-nw").textContent = ranked.length;
+}
+
+function renderStations() {
+  $("st-n").textContent = `${STATIONS.length}`;
+  $("stations").innerHTML = S.data.map(({ st, d, r }) => {
+    const m = r?.meta, n = m?.status?.name || "Unknown";
+    const since = m?.status?.since ? (Date.now() - Date.parse(m.status.since)) / 1000 : null;
+    return `<div class="station" data-s="${esc(st.slug)}">
+      <div class="sname"><i class="led ${n === "Connected" ? "" : "down"}"></i><b>${esc(st.slug.toUpperCase())}</b><span>${esc(st.label)}${d?.node?.region ? " · " + esc(d.node.region) : ""}</span></div>
+      <div class="sgrid">
+        <div><span>Status</span><b style="font-family:var(--body);font-size:15px">${esc(n)}</b></div>
+        <div><span>Connected</span><b>${since != null ? dur(since) : "–"}</b></div>
+        <div><span>In</span><b>${d ? bits(d.traffic.rx_bps)[0] : "–"}<i>${d ? bits(d.traffic.rx_bps)[1] : ""}</i></b></div>
+        <div><span>Out</span><b>${d ? bits(d.traffic.tx_bps)[0] : "–"}<i>${d ? bits(d.traffic.tx_bps)[1] : ""}</i></b></div>
+        <div><span>Today</span><b>${d ? bytes(d.traffic.today_rx + d.traffic.today_tx) : "–"}</b></div>
+        <div><span>Host uptime</span><b>${d?.node?.uptime_s ? dur(d.node.uptime_s) : "–"}</b></div>
+      </div>
+      <div class="slink">${st.probe ? `<a href="https://atlas.ripe.net/probes/${st.probe}/" target="_blank" rel="noopener">RIPE probe #${st.probe}</a>` : "RIPE probe: registration pending"}${m?.asn_v4 ? ` · AS${m.asn_v4}` : m?.asn_v6 ? ` · AS${m.asn_v6}` : ""}</div>
+    </div>`;
+  }).join("");
+  for (const el of $("stations").querySelectorAll(".station")) el.onclick = () => { const h = homes.find((x) => x.slug === el.dataset.s); if (h) focus(h.lat, h.lon, 1.6); };
+
+  const pr = { TCP: 0, UDP: 0, ICMP: 0 };
+  for (const { d } of S.data) { const p = d?.traffic?.protocols || {}; pr.TCP += (p.tcp_out || 0) + (p.tcp_in || 0); pr.UDP += (p.udp_out || 0) + (p.udp_in || 0); pr.ICMP += (p.icmp_out || 0) + (p.icmp_in || 0); }
+  const prT = pr.TCP + pr.UDP + pr.ICMP;
+  const mt = {}; for (const { r } of S.data) for (const [k, v] of Object.entries(r?.types || {})) mt[k] = (mt[k] || 0) + v;
+  const mtR = Object.entries(mt).filter(([, v]) => v).sort((a, b) => b[1] - a[1]);
+  const row = (n, v, max, lab) => `<div class="rw"><span>${esc(n)}</span><span>${esc(lab)}</span><div class="bar"><i style="width:${(100 * v / Math.max(1, max)).toFixed(1)}%"></i></div></div>`;
+  $("statsx").innerHTML = `<h3>PROTOCOLS · SINCE COUNTERS STARTED</h3>${Object.entries(pr).map(([k, v]) => row(k, v, prT, `${Math.round(100 * v / Math.max(1, prT))}% · ${bytes(v)}`)).join("")}
+    <h3>MEASUREMENTS · BY TYPE</h3>${mtR.map(([k, v]) => row(k, v, mtR[0][1], v.toLocaleString())).join("")}`;
+
+  const up = S.data.filter((x) => x.r?.meta?.status?.name === "Connected").length;
+  $("online").textContent = up === STATIONS.length ? `ONLINE ${up}/${STATIONS.length}` : `${up}/${STATIONS.length} ONLINE`;
+  $("led").className = "led" + (up ? "" : " down");
+  $("s-bw").textContent = bitsS(S.data.reduce((a, x) => a + (x.d?.traffic?.rx_bps || 0) + (x.d?.traffic?.tx_bps || 0), 0));
+  $("s-ms").textContent = S.data.reduce((a, x) => a + (x.r?.total || 0), 0).toLocaleString();
+}
+
+function updateFresh() {
+  const ds = S.data.map((x) => x.d).filter(Boolean); if (!ds.length) { $("fresh").textContent = "no station reports yet"; return; }
+  const newest = Math.max(...ds.map((d) => d.updated)), iv = ds[0].interval_s || 600, age = Date.now() / 1000 - newest;
+  const next = Math.max(0, iv - age);
+  $("fresh").innerHTML = `Data from ${agoS(age)}<br>${age > iv * 2.5 ? '<span style="color:var(--bad)">station report overdue</span>' : `next report in ~${Math.ceil(next / 60)} min`}`;
+}
+
+const seen = new Set();
+function updateFeed() {
+  const feed = $("feed"), fresh = [];
+  for (const f of S.replay == null ? S.flows : []) {
+    const k = f.st + f.key; if (seen.has(k)) continue; seen.add(k);
+    fresh.push(`<button class="it" data-k="${esc(f.key)}" data-n="${esc(f.name)}"><em>${esc(f.st.toUpperCase())} →</em><b>${esc(short(f.name))}</b> · ${esc(place(f) || "unknown place")} · ${bytes(f.bytes)}</button>`);
+  }
+  if (fresh.length) feed.insertAdjacentHTML("afterbegin", fresh.slice(0, 60).join(""));
+  while (feed.children.length > 80) feed.lastChild.remove();
+  for (const b of feed.querySelectorAll(".it")) b.onclick = () => select({ kind: "flow", key: b.dataset.k });
+}
+
+async function poll() {
+  S.data = await Promise.all(STATIONS.map(async (st) => {
+    const [d, r] = await Promise.all([
+      fetch(`probes/${st.slug}.json`, { cache: "no-cache" }).then((x) => x.ok ? x.json() : null).catch(() => null), ripe(st.probe)]);
+    return { st, d, r };
+  }));
+  homes = [];
+  for (const { st, r } of S.data) { const c = r?.meta?.geometry?.coordinates || (st.lat != null ? [st.lon, st.lat] : null); if (c) homes.push({ slug: st.slug, code: st.slug.toUpperCase(), label: st.label, lat: c[1], lon: c[0], v: vec(c[1], c[0]) }); }
+
+  // merged history for the timeline: per station average inside each 10-minute bucket, then summed
+  const b = new Map();
+  for (const { d } of S.data) {
+    const per = new Map();
+    for (const p of d?.history || []) { const k = Math.floor(p[0] / 600) * 600, q = per.get(k) || [0, 0, 0, {}]; q[0]++; q[1] += p[1]; q[2] += p[2]; for (const [kk, v] of Object.entries(p[3] || {})) q[3][kk] = (q[3][kk] || 0) + v; per.set(k, q); }
+    for (const [k, [n, rx, tx, act]] of per) { const q = b.get(k) || [k, 0, 0, {}]; q[1] += rx / n; q[2] += tx / n; for (const [kk, v] of Object.entries(act)) q[3][kk] = (q[3][kk] || 0) + v; b.set(k, q); }
+  }
+  // Keep a replay on the same 10-minute bucket when old samples drop off the front.
+  const replayT = S.replay != null ? tl.series[S.replay]?.[0] : null;
+  tl.series = [...b.values()].sort((x, y) => x[0] - y[0]);
+  if (replayT != null) { const j = tl.series.findIndex((p) => p[0] === replayT); S.replay = j >= 0 ? j : null; }
+  if (S.range == null) {   // default to the smallest range that shows all the history there is
+    const spanHave = tl.series.length ? Date.now() / 1000 - tl.series[0][0] : 0;
+    S.range = spanHave <= 3600 ? 3600 : spanHave <= 21600 ? 21600 : 86400; markRange();
+  }
+  if (S.replay == null) { $("replay").classList.remove("on"); }
+
+  renderStations(); buildFlows(); updateFeed(); updateFresh(); tl.draw();
+  if (S.sel) showFlow(S.sel);
+}
+
+/* ---------- controls ---------- */
+$("zin").onclick = () => { touch(); focus(V.lat, V.lon, V.z * 1.5); };
+$("zout").onclick = () => { touch(); focus(V.lat, V.lon, V.z / 1.5); };
+$("reset").onclick = () => { touch(); select(null); const h = homes[0]; focus(h ? h.lat - 5 : 28, h ? h.lon : -83, 1); };
+$("fs").onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+function toggleCine() { document.body.classList.toggle("cine"); $("cine").classList.toggle("on", document.body.classList.contains("cine")); touch(); }
+$("cine").onclick = toggleCine;
+$("info").onclick = () => $("drawer").classList.add("on");
+$("dx").onclick = () => $("drawer").classList.remove("on");
+
+fetch("dots.json").then((r) => r.json()).then((pts) => {
+  tiles = pts.map(([la, lo]) => ({
+    v: vec(la, lo),
+    e: [-Math.sin(lo * D2R), Math.cos(lo * D2R), 0],
+    n: [-Math.sin(la * D2R) * Math.cos(lo * D2R), -Math.sin(la * D2R) * Math.sin(lo * D2R), Math.cos(la * D2R)],
+  }));
+});
+size(); requestAnimationFrame(frame);
+fetch("stations.json", { cache: "no-cache" }).then((r) => r.json()).catch(() => []).then((list) => {
+  STATIONS = list;
+  poll(); setInterval(poll, POLL_MS); setInterval(updateFresh, 15000);
+});
+</script>
+</body>
+</html>

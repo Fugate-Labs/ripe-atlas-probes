@@ -1,0 +1,9 @@
+node_modules/
+cdk.out/
+cdk.out.*/
+cdk.context.json
+config/env.json
+.venv/
+__pycache__/
+*.pyc
+.DS_Store

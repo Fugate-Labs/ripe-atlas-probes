@@ -1,0 +1,52 @@
+name: deploy
+
+# cdk deploy on every push to main (and by hand). Runs on the owner's
+# self-hosted runners, which serve this public repo only for push and
+# workflow_dispatch runs on main, by trusted actors, never from forks.
+# AWS access: GitHub OIDC into one role, trusted only for this repo's
+# `production` environment (main only). No AWS keys in this repo.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.repository == 'Fugate-Labs/ripe-atlas-probes' && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, ecs, linux, arm64]
+    environment: production
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --no-fund --no-audit
+      # The ECS runner image has no AWS CLI; fetch-env.sh needs it.
+      - uses: ./.github/actions/aws-cli
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+      - name: Account config from SSM (values masked)
+        run: scripts/fetch-env.sh
+      - name: Synthesize
+        run: npx cdk synth --quiet
+      - name: Deploy
+        run: npx cdk deploy --app cdk.out --all --require-approval never --progress events
