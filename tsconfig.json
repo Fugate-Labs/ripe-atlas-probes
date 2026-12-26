@@ -9,6 +9,6 @@
     "skipLibCheck": true,
     "types": ["node", "jest"]
   },
-  "include": ["bin", "config", "lib", "test"],
+  "include": ["bin", "config", "lib", "scripts", "test"],
   "exclude": ["node_modules", "cdk.out"]
 }
